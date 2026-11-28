@@ -44,7 +44,28 @@ checked by a second agent; **[O]** open.
   reclen, rec)` receives `src` = 0x80005348, the frame with these masks, 1500 times a second. Today a module's tick callback only gets
   `rec`.
 - Because this tap sits after the sequencer, it sees every voice trigger the DSP plays: sequencer trigs, retrigs, conditions and micro
-  timing. Live trig keys show up there too. **[D]** by reading the code. Not yet traced in the emulator **[O]**.
+  timing. Live trig keys show up there too. **[D]** by reading the code; retrigs, conditions and micro timing are not traced **[O]**.
+
+## Emulator check (2026-11-28)
+
+The coupled DT2 1.17 run of scenario `dt2-rec-play` (`tests/scenarios/dt2.json`: grid record of trigs 1, 5, 9 and 13 on track 1, then
+PLAY, 6 s) with `DIGI_WRITE_WATCH=0x8000536a-0x80005370`, stock image, default tempo 120 BPM:
+
+- Each word is written once per block, 9000 times in 6 s (1500 blocks/s): +0x22 only by 0x4002eaa0, +0x24 by 0x4002eac0 and +0x26 by
+  0x4002eab0. **[D]**
+- The trig mask +0x22 is nonzero in 11 blocks, all with the value 0x1 (track 1). The trigs are 750 blocks apart (0.5 s = 4 steps at
+  120 BPM), as recorded. **[D]**
+- The release mask +0x24 is 0x1 exactly 188 blocks after each trig (0.125 s = one 1/16 step, the default trig length). So the release
+  mask gives the note-off at the gate length. **[D]**
+- +0x26 is 0x1 in the same blocks as the trig mask. **[D]**
+- The note number and velocity are not in these words; they are still **[O]**.
+
+Setup on a machine without earlier inputs: `mise run gen:core`, `mise run emu:ready -- dt2`, an empty card image (`mise run
+dev:plusdrive -- build EMPTY_DIR -o out/plusdrive/dt2-empty.img --syx ...`), `mise run perf:aot -- dt2 --card-image ...` and
+`verify_build cores --device dt2`, about 15 minutes in all. `emu:ready` needs the text of the ADSP-2156x Hardware Reference in
+`out/refs/`. The revision analog.com serves now (2453 pages) adds a generic DDE register table at DMA35's addresses. Its two reset
+values (DDE_CFG 0x220, DDE_STAT 0xb000) conflict with DMA35's own rows, and `tools/sharc_dev/sharc_mmr_reset.py` stops on them. This run
+dropped the DDE_ rows from the extracted text, which keeps DMA35's values (the same ones that Rev 1.0, with 2331 pages, gives).
 
 ## Path, payoff, confidence
 
@@ -58,17 +79,16 @@ checked by a second agent; **[O]** open.
    and checks `midi.out` events (coupled-run already reports `midi.out_events`).
 
 Payoff: pattern notes on DIN and USB on the track channels, recordable in a DAW. That is the feature the Ableton setup lacked.
-Confidence: high that the trig mask is the right signal and that sending works (stock senders, a hook already in place). Medium on the
-open parts:
+Confidence: high that the trig mask is the right signal and that the release mask gives the note-off at the trig length (both measured
+in the emulator, above), and that sending works (stock senders, a hook already in place). Medium on the open parts:
 
 - the note number: either a per-track map, or the track's NOTE value, whose place in the frame or kit is not yet found
 - velocity
-- whether the release mask lines up with the trig length (note-off timing)
 - drain jitter: the UI loop period is not measured, a few ms is expected
 - double sends with TRIG KEY DST = INT+EXT
 
 Effort: about 2 to 3 days with tests on DT2. DN2 needs its own frame check. This is not a small change, so nothing is implemented here.
 
-Recommended next step: one bounded emulator run (`dk:dev` or the coupled run) that logs frame+0x22/+0x24 while a 4-step pattern plays.
-It would confirm the masks and the release timing on 1.17 before any code is written. Then build steps 1 to 3, iterating on the
-emulator. Run on the device only after the user agrees.
+Recommended next step: the masks and the release timing are now confirmed in the emulator, so build steps 1 to 3, iterating on the
+emulator. Before step 2, find the track's note and velocity (frame words past +0x2a or the kit), or start with a fixed per-track map.
+Run on the device only after the user agrees.
