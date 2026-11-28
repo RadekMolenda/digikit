@@ -132,10 +132,10 @@ export interface TransferEnv {
   logRun(run: TransferRun): void;
   /** The devices whose library can be browsed before a device answers. */
   libraryDevices?: string[];
-  /** Only the desktop app has these; the pane shows a part only when it is given. */
+  /** Parts the pane shows only when given (most only in the desktop app). */
   extras?: {
     samples?: SamplesSlot;
-    /** The trusted build artifact for system package recovery. */
+    /** The trusted system package for core-only recovery (the desktop's build, the site's shipped file). */
     systemPackage?(): Promise<SystemPackage>;
     /** A job ended (the Files page and its card-folder strip read the folder now and again after its quiet period). */
     onJobEnd?(): void;

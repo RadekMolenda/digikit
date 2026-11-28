@@ -1,5 +1,6 @@
 // The site's side of the Firmware page (env.ts): patchkit.wasm in a worker patches and checks the image (the same worker as the old Patch page),
-// a second instance on the page's own thread drives the Rust sender, and a download link gives the .syx. The MIDI side is the Transfer
+// a second instance on the page's own thread drives the Rust sender, a download link gives the .syx, and after a flash that leaves the runtime the page
+// installs the system package the site ships (../transfer/web-system-package.ts). The MIDI side is the Transfer
 // pane's (../transfer/web-env.ts). Every URL goes through BASE_URL.
 import { SHOW_EMULATOR } from '../../site.config.mjs';
 import { handoffStore, putHandoff } from '../patch/handoff';
@@ -12,6 +13,9 @@ import { browserWorkers } from '../browser-workers';
 import type { WorkerFactory, WorkerPort } from '@digi/workbench-core/workers.ts';
 import { createFirmwareApp, type FirmwareApp } from '@digi/workbench-core/firmware/app.ts';
 import type { FirmwareEnv } from '@digi/workbench-core/firmware/env.ts';
+import type { SystemPackage } from '@digi/workbench-core/runtime/activate-system-package.ts';
+import { siteModuleFetchers } from '../transfer/web-library';
+import { webSystemPackage } from '../transfer/web-system-package';
 import './firmware-site.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -31,6 +35,8 @@ export interface WebFirmwareDeps {
   base?: string;
   /** Makes the sender kit from the wasm bytes (default: `PatchKit.create`); a test gives a stub kit. */
   createKit?: (bytes: ArrayBuffer, bundle: string) => Promise<PatchKitLike>;
+  /** The system package installed after a flash that leaves the runtime (default: the one the site ships, web-system-package.ts). */
+  systemPackage?: () => Promise<SystemPackage>;
 }
 
 /** The site's Firmware environment: patchkit.wasm in a worker, a second instance for the sender, a download link. */
@@ -39,6 +45,7 @@ export function createWebFirmwareEnv({
   base = BASE,
   wasm = fetchWasmSource(base),
   createKit,
+  systemPackage = webSystemPackage(siteModuleFetchers(base), wasm),
 }: WebFirmwareDeps = {}): FirmwareEnv {
   let worker: WorkerPort | undefined;
   let nextId = 1;
@@ -86,6 +93,7 @@ export function createWebFirmwareEnv({
       const p = reply.prepared!;
       return { ...p, image: new Uint8Array(p.image) };
     },
+    systemPackage,
     async sender(total) {
       return (await kit()).sender(total);
     },

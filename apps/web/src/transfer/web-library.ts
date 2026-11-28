@@ -45,6 +45,19 @@ export interface Fetchers {
   text(path: string): Promise<string>;
 }
 
+/** The fetchers of the site's modules folder under `base` (the BASE_URL with a trailing slash); a failed response throws its status. */
+export function siteModuleFetchers(base: string): Fetchers {
+  const fetchOk = async (url: string): Promise<Response> => {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`.trim());
+    return r;
+  };
+  return {
+    bytes: async (path) => new Uint8Array(await (await fetchOk(`${base}modules/${path}`)).arrayBuffer()),
+    text: async (path) => (await fetchOk(`${base}modules/${path}`)).text(),
+  };
+}
+
 const USER = 'added/';
 
 export function createWebLibrary(fetchers: Fetchers): { library: TransferLibrary; source: TransferSource } {

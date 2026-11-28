@@ -1,5 +1,5 @@
 // The site's side of the Transfer pane (env.ts): the modules the site ships and the .dkm files the user adds (web-library.ts), the Web MIDI ports
-// as targets (no emulator), patchkit.wasm from the site, and a console log. `createWebTransferApp` builds the site's app; `startWebTransfer` asks
+// as targets (no emulator), patchkit.wasm from the site, the system package for core-only recovery (web-system-package.ts), and a console log. `createWebTransferApp` builds the site's app; `startWebTransfer` asks
 // for MIDI access and picks the first target.
 // Every URL goes through BASE_URL (GitHub Pages serves the site under a sub-path).
 import { DkSession } from '@digi/dk-session';
@@ -14,7 +14,8 @@ import { createSessionHub } from '@digi/workbench-core/transfer/session-core.ts'
 import type { Target } from '@digi/workbench-core/transfer/target.ts';
 import { fetchWasmSource } from '@digi/workbench-core/wasm-source.ts';
 import { MODULE_FILES } from '@digi/workbench-core/transfer/module-files.generated.ts';
-import { createWebLibrary } from './web-library';
+import { createWebLibrary, siteModuleFetchers } from './web-library';
+import { webSystemPackage } from './web-system-package';
 import {
   WebMidiTransport,
   listPorts,
@@ -27,12 +28,6 @@ import { WebUsbBulkLink, webUsbAvailable, webUsbOpener } from '../modules/webusb
 import './transfer-site.css';
 
 const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-
-const fetchOk = async (url: string): Promise<Response> => {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status} ${r.statusText}`.trim());
-  return r;
-};
 
 export { deviceNameOf };
 
@@ -70,10 +65,8 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
 
   const wasm = fetchWasmSource(BASE);
 
-  const { library, source } = createWebLibrary({
-    bytes: async (path) => new Uint8Array(await (await fetchOk(`${BASE}modules/${path}`)).arrayBuffer()),
-    text: async (path) => (await fetchOk(`${BASE}modules/${path}`)).text(),
-  });
+  const fetchers = siteModuleFetchers(BASE);
+  const { library, source } = createWebLibrary(fetchers);
 
   const webEnv: TransferEnv = {
     library,
@@ -82,6 +75,8 @@ export function createWebEnv(app: () => TransferApp): { env: TransferEnv; usable
     wasm,
     deviceName: async (device) => deviceNameOf(device),
     libraryDevices: [...siteDevices()],
+    // core-only recovery: the package the site ships (the Firmware page installs the same file after a flash)
+    extras: { systemPackage: webSystemPackage(fetchers, wasm) },
     // only where the browser has WebUSB; devices the user already allowed are used, `requestAccess` (from a click) asks for another
     ...(webUsbAvailable() ? { bulk: { ...webUsbOpener(), requestAccess: () => WebUsbBulkLink.requestAccess() } } : {}),
     targets: {

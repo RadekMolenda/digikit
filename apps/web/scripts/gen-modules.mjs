@@ -6,7 +6,7 @@
 // first (it needs the m68k-elf toolchain; nothing is built when they are current) and they are read from the cache out/cache/dko/<id>/<src12>/ (`patchkit build MODDIR... --paths` names the files).
 // It also writes what the Transfer page ships (see shipModules): per device the prebuilt .dkm of each run-time content module
 // (public/modules/<dev>/<leaf>.dkm, the bytes the workbench app's `lib_build` writes to out/modules/<dev>/), public/modules/index.json and the sources of the
-// modules (public/modules/src/<id>/: module.toml, README.md, src/**; nothing of build/ or out/).
+// modules (public/modules/src/<id>/: module.toml, README.md, src/**; nothing of build/ or out/), and the system package (public/modules/system.dksp).
 //
 // The objects of `core/*` modules are committed in the module and are only read here, never rebuilt. The browser never builds: patchkit.wasm packs from the bundle.
 //
@@ -302,9 +302,29 @@ export function shipModules(out, root = repoRoot, extraModules = new Set(), { si
   for (const dev of Object.keys(services))
     if (!ports[dev]?.length)
       throw new Error(`no port file was built for ${dev}: the site would ship services that no firmware can use`);
-  const index = { modules, services, ports };
+  const index = { modules, services, ports, system: shipSystemPackage(out, root, scratch) };
   writeFileSync(join(out, 'index.json'), JSON.stringify(index, null, 1));
   return index;
+}
+
+/** The objects `patchkit::syspkg::build_from_repo` links (the desktop's package and the companion `patchkit apply` saves): the package object of core/runtime and the DIGIKIT menu part. */
+const SYSTEM_PACKAGE_OBJECTS = [
+  'runtime/core/build/package.dko.json',
+  'runtime/apps/digikit-menu/build/digikit-menu.dko.json',
+];
+
+/**
+ * The system package the Firmware page installs after a flash and Transfer installs for core-only recovery: `patchkit syspkg build` of the committed objects into
+ * `system.dksp` (no firmware in it; one file for every device). Its runtime is the one of the committed core/runtime that patchkit.wasm patches in.
+ */
+export function shipSystemPackage(out, root = repoRoot, scratch = join(root, 'out', 'cache', 'site-pack')) {
+  const [object, ...parts] = SYSTEM_PACKAGE_OBJECTS.map((p) => join(root, p));
+  const file = join(scratch, 'system.dksp');
+  mkdirSync(scratch, { recursive: true });
+  patchkit(['syspkg', 'build', object, ...parts.flatMap((p) => ['--part', p]), '--out', file], { root });
+  const bytes = readFileSync(file);
+  writeFileSync(join(out, 'system.dksp'), bytes);
+  return { file: 'system.dksp', size: bytes.length, sha256: sha256(bytes) };
 }
 
 const MODULE_FILES_TS = join(

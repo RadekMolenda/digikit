@@ -229,20 +229,17 @@ fn checked_header(file: &[u8], (resident_major, resident_minor): (u16, u16)) -> 
 }
 
 /// A system package checked against this build's resident ABI.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub struct Artifact {
     bytes: Vec<u8>,
     header: Header,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub struct Metadata {
     table: (u16, u16),
     bytes: usize,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Metadata {
     /// The packed runtime version the package is prepared for.
     pub fn runtime_version(&self) -> u32 {
@@ -260,7 +257,6 @@ impl Metadata {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Artifact {
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
         use dkrt_abi::resident::{RESIDENT_MAJOR, RESIDENT_MINOR};

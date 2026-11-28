@@ -49,13 +49,14 @@ Machines, effects and tools are loaded from the card at run time. The [Modules p
 You need Chrome or Edge, and your device's stock firmware file from Elektron's support site: **Digitakt II OS 1.17** or **Digitone II OS 1.12**.
 
 1. On the [Firmware page](https://eleklabs.github.io/digikit/firmware/), choose your stock `.syx`. It is patched in the browser and not uploaded.
-2. Flash it to the device over USB from the same page.
+2. Flash it to the device over USB from the same page. Keep the device connected and the page open after the flash: the page then installs the system package (`digikit/system.dksp` on the card), restarts the device and checks that it loads modules.
 3. On the [Transfer page](https://eleklabs.github.io/digikit/transfer/), install modules. On the device, tick them in SETTINGS > DIGIKIT > MODULES and choose APPLY & RESTART.
 
 digikit has run on a real Digitakt II. The Digitone II is tested in the emulator only.
 
 ## If something goes wrong
 
+- If Transfer says the device runs in core-only mode (no modules and no DIGIKIT menu), the system package is missing from the card: choose Install system package on the Transfer page.
 - If a module stops the box from starting, it starts without modules after two failed tries and shows why.
 - Hold RECORD at power-on to start without modules. Then untick the module in SETTINGS > DIGIKIT > MODULES and restart.
 - To remove digikit, flash your stock `.syx` the same way.

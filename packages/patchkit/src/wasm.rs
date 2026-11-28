@@ -361,6 +361,55 @@ pub unsafe extern "C" fn pk_prepare(
     self::set(prepare_bundle(stock, bundle, &set, restore != 0))
 }
 
+/// Check a system package file against this build's resident ABI (`syspkg::Artifact`): JSON `{runtime, table: [major, minor], bytes}` in `pk_plan_*`
+/// (`runtime` is the packed runtime version the package is for), or the reason in `pk_err_*` (1).
+///
+/// # Safety
+/// The range must be readable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn pk_syspkg_check(file: *const u8, file_len: usize) -> i32 {
+    let file = unsafe { slice(file, file_len) };
+    set(
+        crate::syspkg::Artifact::from_bytes(file.to_vec()).map(|artifact| {
+            let m = artifact.metadata();
+            let json = serde_json::json!({
+                "runtime": m.runtime_version(),
+                "table": [m.table().0, m.table().1],
+                "bytes": m.bytes(),
+            });
+            (vec![], json.to_string())
+        }),
+    )
+}
+
+/// The system package install order (`syspkg::install_plan`) for the observed facts (each 0 or 1): the JSON list of snake-case actions in
+/// `pk_plan_*` (0), or a refusal in `pk_err_*`: 1 when the target already has module support, 2 when a verified package on the card needs an
+/// explicit recovery retry.
+#[unsafe(no_mangle)]
+pub extern "C" fn pk_syspkg_plan(
+    repair: i32,
+    module_support: i32,
+    verified_package_on_card: i32,
+) -> i32 {
+    use crate::syspkg::{InstallRefusal, install_plan};
+    match install_plan(
+        repair != 0,
+        module_support != 0,
+        verified_package_on_card != 0,
+    ) {
+        Ok(actions) => set(serde_json::to_string(actions)
+            .map(|j| (vec![], j))
+            .map_err(Into::into)),
+        Err(refusal) => {
+            set(Err(Error(refusal.to_string())));
+            match refusal {
+                InstallRefusal::AlreadyHealthy => 1,
+                InstallRefusal::RecoveryRequired => 2,
+            }
+        }
+    }
+}
+
 // ---- the sender -------------------------------------------------------------------------------------------------------------
 
 thread_local! {

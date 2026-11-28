@@ -438,8 +438,17 @@ starts the patched image in the browser core (screen and controls, no DSP audio 
 `/transfer/`. The page reads module.toml at build time. `patchkit.wasm` reads
 `public/modules/bundle.json`, which `apps/web/scripts/gen-modules.mjs` generates from the committed `modules/` and
 `ports/` (never from `out/`). `patchkit.wasm` produces the same bytes as the command line (`apps/web/tests/patchkit.wasm.test.ts`). The
-first `pnpm dev` in a fresh tree compiles the browser cores and takes several minutes. Use desktop Workbench or
-the native Patchkit CLI for system package setup and core-only recovery. The browser's firmware flow ends after the flash.
+first `pnpm dev` in a fresh tree compiles the browser cores and takes several minutes.
+
+After a flash that leaves the runtime on the device, the page installs the system package like desktop Workbench
+(steps 3 and 4 of [Flash from desktop Workbench](#flash-from-desktop-workbench)): it uploads and verifies
+`digikit/system.dksp`, restarts the device and checks that module support is active. The site ships the package as
+`public/modules/system.dksp` (listed under `system` in `index.json`). `gen-modules.mjs` links it with
+`patchkit syspkg build` from the same committed objects that the desktop build uses, so it carries the runtime that
+`patchkit.wasm` patches in. The page checks the file against the index. `patchkit.wasm` checks it against its resident ABI
+(`pk_syspkg_check`) and plans the install (`pk_syspkg_plan`); `apps/web/tests/system-package.wasm.test.ts` proves it
+equals the companion that `patchkit flash --save` writes. For a core-only device, Transfer on the site offers
+**Install system package** too.
 
 ## How it works
 

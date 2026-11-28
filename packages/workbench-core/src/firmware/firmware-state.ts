@@ -256,7 +256,7 @@ export function createFirmwareState({
           if (prepared() !== prep || route() !== flashRoute || choosing !== fileChoice)
             throw new Error('The firmware or flash route changed. Review your selection and try again.');
           if (pkg && fmtVersion(pkg.runtime) !== p.runtime)
-            throw new Error('The Workbench system package version differs from the prepared firmware.');
+            throw new Error('The system package version differs from the prepared firmware.');
           if (emulator) {
             const result = await emulator.flash(initialBinding, p, signal, report);
             const flashed = result.state;
