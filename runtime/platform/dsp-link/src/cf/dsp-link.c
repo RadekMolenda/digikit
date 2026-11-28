@@ -20,7 +20,9 @@
  *   int dl_diag(u32 *out, u32 n);                        the DSP's diagnostic words of the last block (layout: README.md and
  *       src/dsp/dsp-link.inc); returns the number of words written (at most n, at most DL_DG_WORDS), -1 when the image has no record
  *       address, -2 when the reply carries no diagnostic block (core/dsp-voice absent from the image, or the DSP halted
- *       before it ran: the heartbeat words of an earlier call stop moving, the block stays in the record copy)
+ *       before it ran: the heartbeat words of an earlier call stop moving, the block stays in the record copy); with -2 and n > 0, out[0] is the
+ *       record's first word (the DSP's cycle count of that block), which moves while the DSP replies: a record without the block that still changes
+ *       comes from a running DSP (on a Digitakt II the block is missing for seconds while the DSP plays, docs/findings/77-fault-trace.md section 3)
  *   The one per-block callback of a module is set with dk_dsp_link_set_tick (below): `void cb(const volatile u16 *rec)` (NULL: off), called from dl_tick
  *       with the copy of the previous reply, in the block interrupt. It must be a short C function with no allocation and no logging. Off costs one pointer test.
  *   The trig callback is set with dk_dsp_link_set_trig_tick: `void cb(u32 trig, u32 release)` (NULL: off), called from dl_tick in the block interrupt only when
@@ -233,8 +235,11 @@ int dl_diag(u32 *out, u32 n)
     if (!rec)
         return -1;
     w0 = (u32)rec[diag_off(0) / 2u] | ((u32)rec[diag_off(0) / 2u + 1u] << 16);
-    if ((w0 & 0xffffu) != DL_DG_MAGIC)
+    if ((w0 & 0xffffu) != DL_DG_MAGIC) {
+        if (n > 0u)
+            out[0] = (u32)rec[0] | ((u32)rec[1] << 16);
         return -2;
+    }
     count = w0 >> 16;
     if (count > DL_DG_WORDS)
         count = DL_DG_WORDS;
