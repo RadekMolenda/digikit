@@ -42,6 +42,16 @@ seconds). It then logs as before, keeps reading the replies for 40 UI passes (bo
 It is armed only after the first UI pass and a valid reply, never in a safe boot (a stop there would reset again and again). The module is found from the site:
 `dsp::module_of_type` (voice) or `dsp::module_of_fx_table_row` (effect row).
 
+**[C] [D] A reply without the diagnostic block is not a stop.** On a Digitakt II (DT2 1.17, runtime 0.13.6, no module loaded but `digikit/debug`), the record copy
+loses the diagnostic block (word 0 no longer carries `DL_DG_MAGIC`, `dl_diag` answers -2) between about 5 s and 30 s after the first UI pass while a pattern plays.
+The block counter and the audio go on: the pattern was heard up to the reset. The watch counted a reply without the block toward the stall, so after 3 s it
+wrote the hang record and reset a running device; every normal boot ended in safe mode `SAFE_DSP` (`FAULT: DSP STOP`, site and module unknown, all
+diagnostic words 0). A core-only or safe boot never resets, so it did not show. Before, a stop was read from the block alone. Now `dl_diag` gives the
+record's first word (the DSP's cycle count of the block) with -2, and the watch counts a reply without the block whose first word moved as a beat; only a
+first word that stays counts toward the stall. A DSP that halts leaves its last record in the copy, so it is still found by the frozen heartbeat, or by
+the frozen first word when the record it left has no block (`watch/tests.rs`). Which stock code writes those record entries ("no DSP code writes" them,
+read from code) is open **[O]**; while the block is missing, the guard and fault words of that time are missing too.
+
 At the next boot (`crash::at_boot`): a hang record gives safe mode with the new reason `SAFE_DSP` (4), ahead of the boot counter rule and after the flag and the key; one stop
 is enough, even after a stable boot, and the selection stays. Both record kinds are copied into `dk/fault` and flushed at once. A hang record does not count as a crash
 for the boot counter. ABOUT shows `SAFE: DSP STOPPED` and `FAULT: DSP STOP` or `FAULT: CPU CRASH`, `IN <MODULE>`, and the site and step (or `PC` for a CPU crash). ABOUT rows are cut at about 18 characters on DT2, so the fault rows are at most 18. `dklog crash` decodes the record from the
