@@ -109,4 +109,16 @@ Run on the device only after the user agrees.
 - Seen in the same run: note-ons and note-offs on other channels (3, 4, 7, 9, 13, 14, 16) in the first seconds of PLAY, 39 messages in all. The test
   asserts channel 1 only. Whether the card's default project has trigs on those tracks, or the masks carry more than the pattern's trigs, is **[O]**.
 - Still open **[O]**: note number and velocity from the track (fixed 60 and 100 now); double sends with TRIG KEY DST = INT+EXT; the drain jitter is
-  not measured (the test waits on the bytes, not on time); the same on a real device (not run).
+  not measured (the test waits on the bytes, not on time).
+
+## On a Digitakt II (2026-12-03)
+
+Image: the device patch set at f452443fd (runtime 0.13.7, image id 0b63e894da4c19cd), flashed with `patchkit flash --port "Digitakt II"`;
+`digikit/midiout` uploaded to `modules/tool/digikit-midiout.dkm` and selected next to pluck, tb303 and debug (all four loaded, 0 faults). The
+user's own pattern playing, 20 s on the USB MIDI input "Elektron Digitakt II": **[D]**
+
+- 152 note-ons and 152 note-offs, note 60, velocity 100, on channels 1 to 4 (the tracks with trigs in that pattern).
+- The pattern repeats every 1.0 s; events sit on a 0.125 s grid (1/16 steps at 120 BPM) to within about 5 ms in the first 2.5 s listed.
+- Each note-off follows its note-on by about one step, the trig length.
+- With the patch flashed, the flash tool's own activation check did not see the system package's reboot ("activation unconfirmed"); INFO and the
+  module listing afterwards showed the runtime and the modules loaded, so no repair was needed.
