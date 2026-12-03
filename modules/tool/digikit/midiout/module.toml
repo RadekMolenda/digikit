@@ -1,0 +1,24 @@
+[module]
+id = "digikit/midiout"
+version = "0.1.0"
+name = "MIDI out of pattern notes"
+category = "tools"
+type = "service"
+author = "digikit"
+status = "experimental"
+site = false
+summary = "Sends the notes of a playing pattern to the MIDI output, one channel per track."
+ports = ["dt2-1.17"]
+requires = ["core/dsp-link"]
+conflicts = []
+
+[targets]
+"dt2-1.17" = "experimental"
+
+# A run-time module (`.dkm`), built from C. `init` sets the trig callback of core/dsp-link (`dk_dsp_link_set_trig_tick`; a device without the trig and release
+# mask offsets answers DK_E_MISSING, so the module does not load there) and a UI-task timer that drains the callback's ring into `dk_midi_send`.
+# The logic (ring and mask-to-message state machine) is in midiout_logic.c and has host tests (tests/logic.test.ts). Finding 160.
+[[object]]
+path = "build/midiout.dko.json"
+sources = ["src/c/midiout.c", "src/c/midiout_logic.c"]
+place = "cf.expansion"

@@ -1,0 +1,14 @@
+{
+  "$schema": "../../../../node_modules/nx/schemas/project-schema.json",
+  "name": "digikit/midiout",
+  "metadata": {
+    "runtimeAcceptance": [
+      {
+        "files": ["tests/midiout.device.test.ts"],
+        "devices": ["dt2"],
+        "dsp": "sharc",
+        "modules": ["digikit/midiout"]
+      }
+    ]
+  }
+}

@@ -92,3 +92,21 @@ Effort: about 2 to 3 days with tests on DT2. DN2 needs its own frame check. This
 Recommended next step: the masks and the release timing are now confirmed in the emulator, so build steps 1 to 3, iterating on the
 emulator. Before step 2, find the track's note and velocity (frame words past +0x2a or the kit), or start with a fixed per-track map.
 Run on the device only after the user agrees.
+
+## Implementation (steps 1 to 3, v1)
+
+- Imports (SDK 0.13.7): `dk_dsp_link_set_trig_tick(dl, cb)` with `void cb(u32 trig, u32 release)` (core/dsp-link; DT2 only, the DN2 answers
+  DK_E_MISSING) and `dk_midi_send(msg, len)` (UI task only).
+- Module `digikit/midiout` (`modules/tool/digikit/midiout`, ports and targets `dt2-1.17` only, so it is not offered on the DN2 and `init` fails with
+  DK_E_MISSING there anyway). The callback pushes (trig, release) into a 64-entry single-producer ring (`midiout_logic.c`, drops counted, no calls);
+  a UI timer (`dk_ui_tick`, period 1 ms, the smallest the SDK takes; the UI loop makes it about 8 ms in practice) drains it: per event the releases
+  first, then the trigs; a trig on a sounding track sends note-off first. Channel = track + 1, note 60, velocity 100 (constants in `midiout_logic.h`).
+  `fini` clears the callback, stops the timer and sends note-off for every sounding note. Host tests: `tests/logic.test.ts` (ring, two tracks,
+  retrig, silent release, overflow, flush).
+- Device test `tests/midiout.device.test.ts` (DT2, SHARC, emulator): after trigs 1/5/9/13 were recorded, nothing reaches `midi.out` while stopped; after
+  PLAY the DIN bytes hold `90 3C 64` / `80 3C 00` pairs on channel 1, alternating, at least two pairs. The default OUTPUT TO routes to DIN in the emulator,
+  no change needed. **[D]** (emulator)
+- Seen in the same run: note-ons and note-offs on other channels (3, 4, 7, 9, 13, 14, 16) in the first seconds of PLAY, 39 messages in all. The test
+  asserts channel 1 only. Whether the card's default project has trigs on those tracks, or the masks carry more than the pattern's trigs, is **[O]**.
+- Still open **[O]**: note number and velocity from the track (fixed 60 and 100 now); double sends with TRIG KEY DST = INT+EXT; the drain jitter is
+  not measured (the test waits on the bytes, not on time); the same on a real device (not run).
