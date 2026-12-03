@@ -32,6 +32,7 @@ shared = [
   "dkrt::package::resident", # the package's facade over it
   "dkrt::package::boot_idx",
   "dkrt::stock_kit",   # the stock kit layout of the device
+  "dkrt::midi_out",    # `dk_midi_send`: one channel voice message to the configured MIDI output
   "dkrt::hooks",       # the resident core's calls into the package, and the package's table of them
   "dkrt::package::hooks",
   "dkrt::menu_exports",

@@ -256,6 +256,10 @@ struct Digikit {
     dsp_area_bytes: Option<u64>,
     dsp_tail_off: Option<u64>,
     dsp_tail_words: Option<u64>,
+    /// Byte offsets, in the block frame the ColdFire sends to the DSP, of the trig mask and the release mask (`core/dsp-link`
+    /// `dk_dsp_link_set_trig_tick`). Both or neither; absent: 0, the device does not offer the callback.
+    link_trig_off: Option<u64>,
+    link_release_off: Option<u64>,
     keep_base: u64,
     keep_bytes: u64,
     sample_path_max: u64,
@@ -585,6 +589,8 @@ struct DigikitF {
     dsp_area_bytes: u64,
     dsp_tail_off: u64,
     dsp_tail_words: u64,
+    link_trig_off: u64,
+    link_release_off: u64,
     keep_base: u64,
     keep_bytes: u64,
     sample_path_max: u64,
@@ -657,6 +663,16 @@ impl Facts {
             if dsp && dsp_facts.iter().any(|f| f.is_none()) {
                 return Err(err!(
                     "{short}: [capabilities] dsp = \"sharc\" needs [board] dsp_clock_hz and dsp_blocks_per_second, and [digikit] dsp_area_bytes, dsp_tail_off and dsp_tail_words"
+                ));
+            }
+            if k.link_trig_off.is_some() != k.link_release_off.is_some() {
+                return Err(err!(
+                    "{short}: [digikit] link_trig_off and link_release_off are given together or not at all"
+                ));
+            }
+            if !dsp && (k.link_trig_off.is_some() || k.link_release_off.is_some()) {
+                return Err(err!(
+                    "{short}: [capabilities] dsp = \"none\" forbids [digikit] link_* facts"
                 ));
             }
             if !dsp && dsp_facts.iter().any(|f| f.is_some()) {
@@ -741,6 +757,8 @@ impl Facts {
                             dsp_area_bytes: k.dsp_area_bytes.unwrap_or(0),
                             dsp_tail_off: k.dsp_tail_off.unwrap_or(0),
                             dsp_tail_words: k.dsp_tail_words.unwrap_or(0),
+                            link_trig_off: k.link_trig_off.unwrap_or(0),
+                            link_release_off: k.link_release_off.unwrap_or(0),
                             keep_base: k.keep_base,
                             keep_bytes: k.keep_bytes,
                             sample_path_max: k.sample_path_max,
@@ -1828,6 +1846,16 @@ fn constants(lib: &Library, dev: &str, e: &Entry) -> Result<Vec<C>> {
             "[dsp.slots] words * 4 of sdk/sdk.toml: the slot block at the start of window 0 (DK_SLOT_BYTES of dk_stub.inc)",
         ),
         c("DL_TAIL_OFF", k.dsp_tail_off, "[digikit] dsp_tail_off"),
+        c(
+            "DL_TRIG_OFF",
+            k.link_trig_off,
+            "[digikit] link_trig_off (byte offset of the trig mask in the block frame; 0: the device has no trig callback)",
+        ),
+        c(
+            "DL_RELEASE_OFF",
+            k.link_release_off,
+            "[digikit] link_release_off (byte offset of the release mask in the block frame; 0: none)",
+        ),
         c(
             "DL_TAIL_WORDS",
             k.dsp_tail_words,

@@ -234,6 +234,9 @@ void dk_debug_log_sink_set(uint8_t *sink, uint8_t *tick);
 /* The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>. Context: any. Since runtime 0.7.0. */
 uint32_t dk_debug_speed_flags(uint32_t clear, uint32_t set);
 
+/* Send one channel voice message (`len` 1 to 3 bytes, the first a status byte 0x80 to 0xEF) to the device's configured MIDI output: the port the firmware's own note, CC and NRPN senders use, which the MIDI settings (OUTPUT TO) resolve to USB, DIN or both. UI task only: the firmware's sender takes a mutex and waits for room in the TX ring. Returns 0, or DK_E_CONTRACT for a null `msg`, a length outside 1..3 or another kind of message (SysEx, system and realtime bytes are refused). See <dk/platform/midi.h>. Context: ui. Since runtime 0.13.7. */
+int32_t dk_midi_send(const uint8_t *msg, uint32_t len);
+
 /* ---- service samples ---- */
 
 /* Open the module's 16-entry sample pool table (its lowest DK_SAMPLE_TRACKS id): `*out` is the handle, the result 0. A negative DK_E_* result when the module has none or this is not init; `*out` is untouched then. Context: init. Since runtime 0.7.0. */
@@ -444,6 +447,9 @@ int32_t dk_dsp_link_open(dk_module_ctx *ctx, dk_dsp_link **out);
 
 /* Set the one per-block callback of core/dsp-link (0: off): `void cb(const volatile u16 *rec)`, called every block in the block interrupt with the copy of the previous DSP reply record. Keep it short; clear it in fini. See <dk/platform/dsp_link.h>. Context: ui. Since runtime 0.7.0. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
 int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb);
+
+/* Set the one trig callback of core/dsp-link (0: off): `void cb(u32 trig, u32 release)`, called in the block interrupt, 1500 times a second at most, only in a block where the sequencer started or released a voice: bit t of `trig` is a note-on of track t in this block, bit t of `release` a note-off (the masks of the frame the firmware sends to the DSP; they include live trig keys). The callback must be short, call no import and allocate nothing: queue the event and send the MIDI message from the UI task (`dk_midi_send`). The runtime clears it after the module's fini. Returns 0, DK_E_MISSING without core/dsp-link, or DK_E_MISSING when the device's file gives no mask offsets (`[digikit] link_trig_off`; a device file gives them only where they were measured): the callback never runs then. See <dk/platform/dsp_link.h>. Context: ui. Since runtime 0.13.7. Needs core/dsp-link: without it the import binds to a stub that returns DK_E_MISSING. */
+int32_t dk_dsp_link_set_trig_tick(dk_dsp_link *dl, uint8_t *cb);
 
 /* ---- service sdhc_large ---- */
 

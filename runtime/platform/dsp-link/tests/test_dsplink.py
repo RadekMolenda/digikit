@@ -181,6 +181,9 @@ AREA = (
 )
 TXLIT = DATA + 0x100  # holds the queue's address
 RECLIT = DATA + 0x110  # holds the record copy's address (0 until a test sets it)
+TRIGCFG = (
+    DATA + 0x120
+)  # dl_trig_cfg: the byte offsets of the trig and release masks in the frame
 TXQ = DATA + 0x1000  # the fake queue: 4 bytes per entry
 REC = DATA + 0x8000
 
@@ -193,6 +196,7 @@ def built():
         "_dl_area": AREA,
         "dl_tx_lit": TXLIT,
         "dl_rec_lit": RECLIT,
+        "dl_trig_cfg": TRIGCFG,
         "dl_stock_send": BASE + 0x100,
     }
     return front_end.cf_link(
@@ -688,3 +692,101 @@ def test_stats_pages_in_the_acknowledgement_slot_go_to_the_runtime_feed(machine,
         [call(built, "dl_stats_hook", [stub]), tick],
     )
     assert r[1].reads[0] == bytes(12)
+
+
+def test_trig_offsets_are_a_device_fact_of_the_digitakt_only():
+    dt2, dn2 = (pk_device.load(d)["digikit"] for d in ("dt2", "dn2"))
+    assert (dt2["link_trig_off"], dt2["link_release_off"]) == (0x22, 0x24)
+    assert "link_trig_off" not in dn2 and "link_release_off" not in dn2
+    for dev, want in (("dt2", (0x22, 0x24)), ("dn2", (0, 0))):
+        text = (MOD / "build" / "gen" / f"link-{dev}.inc").read_text()
+        got = tuple(
+            int(re.search(rf"\.equ {n}, (0x[0-9a-f]+)", text).group(1), 16)
+            for n in ("DL_TRIG_OFF", "DL_RELEASE_OFF")
+        )
+        assert got == want
+
+
+@needs_gcc
+def test_trig_callback_gets_the_two_masks_only_when_one_is_set(machine, built):
+    stub, seen, frame = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000
+    # the callback stores its two arguments (trig, release) at seen and seen + 4 and counts its calls at seen + 8
+    code = (
+        struct.pack(
+            ">HHHI", 0x202F, 4, 0x23C0, seen
+        )  # move.l 4(sp),d0 ; move.l d0,seen
+        + struct.pack(">HHHI", 0x202F, 8, 0x23C0, seen + 4)
+        + struct.pack(">HI", 0x2039, seen + 8)  # move.l seen+8,d0
+        + struct.pack(
+            ">HHI", 0x5280, 0x23C0, seen + 8
+        )  # addq.l #1,d0 ; move.l d0,seen+8
+        + struct.pack(">H", 0x4E75)
+    )
+
+    def frame_with(trig, release):
+        f = bytearray(0x40)
+        struct.pack_into(">HH", f, 0x22, trig, release)
+        return bytes(f)
+
+    cfg = struct.pack(">II", 0x22, 0x24)
+    tick = call(built, "dl_tick", [0x802, frame, 0xABC, 0], [(seen, 12)])
+    base = {stub: code, seen: bytes(12), TRIGCFG: cfg}
+
+    def run_with(frame_bytes, calls):
+        return run(machine, built, {**base, frame: frame_bytes}, calls)
+
+    # no callback set: nothing is called, whatever the masks
+    r = run_with(frame_with(0x0005, 0x0002), [tick])
+    assert r[0].reads[0] == bytes(12)
+    # set: a nonzero trig mask, a nonzero release mask, both, and neither
+    set_cb = call(built, "dk_dsp_link_set_trig_tick", [0, stub])
+    r = run_with(frame_with(0x0005, 0x0000), [set_cb, tick])
+    assert r[0].d0 & 0xFFFFFFFF == 0
+    assert struct.unpack(">3I", r[1].reads[0]) == (5, 0, 1)
+    r = run_with(frame_with(0x0000, 0x8001), [set_cb, tick])
+    assert struct.unpack(">3I", r[1].reads[0]) == (0, 0x8001, 1)
+    r = run_with(frame_with(0x0001, 0x0002), [set_cb, tick, tick])
+    assert struct.unpack(">3I", r[2].reads[0]) == (1, 2, 2)
+    r = run_with(frame_with(0x0000, 0x0000), [set_cb, tick])
+    assert r[1].reads[0] == bytes(12), "idle blocks do not call back"
+    # cleared with 0: off again
+    r = run_with(
+        frame_with(0x0001, 0x0001),
+        [set_cb, call(built, "dk_dsp_link_set_trig_tick", [0, 0]), tick],
+    )
+    assert r[2].reads[0] == bytes(12)
+    # the drop call after a module's fini clears it when it points into the module's range, and not otherwise
+    r = run_with(
+        frame_with(0x0001, 0x0001),
+        [
+            set_cb,
+            call(
+                built, "dl_tick_cb_drop", [stub + 0x100, stub + 0x200]
+            ),  # not in range: kept
+            tick,
+            call(built, "dl_tick_cb_drop", [stub, stub + 4]),  # dropped
+            tick,
+        ],
+    )
+    assert struct.unpack(">3I", r[2].reads[0]) == (1, 1, 1)
+    assert struct.unpack(">3I", r[4].reads[0]) == (1, 1, 1), (
+        "no second call after the drop"
+    )
+
+
+@needs_gcc
+def test_trig_callback_is_refused_where_the_device_has_no_mask_offsets(machine, built):
+    stub, seen, frame = DATA + 0x7000, DATA + 0x7100, DATA + 0x8000
+    code = struct.pack(">HHHIH", 0x202F, 4, 0x23C0, seen, 0x4E75)
+    f = bytearray(0x40)
+    struct.pack_into(">HH", f, 0x22, 1, 1)
+    tick = call(built, "dl_tick", [0x802, frame, 0xABC, 0], [(seen, 4)])
+    for cfg in (bytes(8), struct.pack(">II", 0x22, 0)):
+        r = run(
+            machine,
+            built,
+            {stub: code, seen: bytes(4), TRIGCFG: cfg, frame: bytes(f)},
+            [call(built, "dk_dsp_link_set_trig_tick", [0, stub]), tick],
+        )
+        assert r[0].d0 & 0xFFFFFFFF == 0xFFFFFFB7, "DK_E_MISSING (-73)"
+        assert r[1].reads[0] == bytes(4), "never called back"

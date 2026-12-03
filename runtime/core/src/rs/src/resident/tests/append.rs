@@ -217,8 +217,14 @@ fn observer_imports_extend_the_resident_2_4_prefix() {
     assert_eq!(offset_of!(ImportRows, dk_debug_speed_flags), 36 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_top_view), 37 * pointer);
     assert_eq!(offset_of!(ImportRows, dk_debug_read_parameter), 38 * pointer);
+    assert_eq!(offset_of!(ImportRows, dk_midi_send), 39 * pointer);
 
     assert!(open(&copy(), 5).is_ok());
+    assert!(open(&copy(), 6).is_ok());
+    let mut older = copy();
+    older.header.minor = 5;
+    let refused = open(&older, 6).err().expect("dk_midi_send requires a 2.6 resident");
+    assert_eq!((refused.reason, refused.found, refused.need), (Reason::Minor, 5, 6));
     let mut old = copy();
     old.header.minor = 4;
     let refused = open(&old, 5).err().expect("observer imports require a 2.5 resident");

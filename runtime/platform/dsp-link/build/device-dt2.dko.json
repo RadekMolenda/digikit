@@ -1,0 +1,31 @@
+{
+ "arch": "cf",
+ "format": 1,
+ "relocs": [],
+ "sections": [
+  {
+   "align": 2,
+   "hex": "0000002200000024",
+   "kind": "data",
+   "name": ".rodata",
+   "size": 8
+  }
+ ],
+ "source_sha256": "9d04a367e930e63e55ee2a3a32f403caca9641414a2cb719ffb88c336234cea8",
+ "symbols": [
+  {
+   "global": true,
+   "name": "dl_trig_cfg",
+   "section": ".rodata",
+   "value": 0
+  }
+ ],
+ "toolchain": {
+  "as": "GNU assembler (GNU Binutils) 2.47.20260726",
+  "cflags": "-mcpu=54418 -std=c11 -Os -ffreestanding -fno-builtin -nostdlib -fno-pic -fno-pie -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-stack-protector -Wall -Wextra -Werror",
+  "gcc": "m68k-elf-gcc (GCC) 16.2.0",
+  "instructions_redecoded": "0",
+  "isa_check": "7d98a2b194c540c84c39d87b6d7d6f557b80ba205a6c686b1599da0072941195",
+  "ld": "GNU ld (GNU Binutils) 2.47.20260726"
+ }
+}

@@ -73,6 +73,13 @@ the device runs. Nothing changes for the player. It ran on a Digitakt II (OS 1.1
   previous reply record (diagnostic word j: see `dl_diag`). NULL is off and costs one pointer test per block. The callback must be a short C function with
   no allocation and no logging, and its module clears it in `fini`; the runtime also clears it after a `fini` when it points into the module
   (`dl_tick_cb_drop`).
+- Trig callback: `dk_dsp_link_set_trig_tick(dl, cb)` (an import, `requires core/dsp-link`) sets one function, `void cb(u32 trig, u32 release)`. `dl_tick` reads the two
+  masks of the block frame it receives (`src`: bit t of the trig mask is a note-on of track t in this block, bit t of the release mask a note-off) and calls `cb` only
+  when either is nonzero, in the block interrupt (same rules as the tick callback: short, no allocation, no logging, no import; queue the event and send from the UI task).
+  With no callback the cost is one pointer test per block, with one and idle blocks it is one more test of two halfwords. The masks are at byte offsets of the frame that
+  the device file gives (`[digikit] link_trig_off`, `link_release_off`: DT2 0x22 and 0x24, measured on 1.17, finding 160); `patchkit gen` writes them to
+  `build/gen/link-<dev>.inc` and `src/cf/<dev>/device.s` lays them out as `dl_trig_cfg`. A device without the offsets (the Digitone II: not measured) gets
+  DK_E_MISSING from the import and never a call. `dl_tick_cb_drop` clears this callback too when it points into the range of a module that ended.
 - Limits: the destination must lie in the module's area (`_dl_area`); the DSP code that runs from it must be linked for
   that address or relocated by the runtime (`docs/design/digikit-dkm.md`, "DSP section"). The emulator does not model the DSP caches, so the cache invalidate after the last chunk has not run on
   a device.

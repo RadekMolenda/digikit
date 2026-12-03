@@ -23,7 +23,11 @@
  *       before it ran: the heartbeat words of an earlier call stop moving, the block stays in the record copy)
  *   The one per-block callback of a module is set with dk_dsp_link_set_tick (below): `void cb(const volatile u16 *rec)` (NULL: off), called from dl_tick
  *       with the copy of the previous reply, in the block interrupt. It must be a short C function with no allocation and no logging. Off costs one pointer test.
- *   void dl_tick_cb_drop(u32 lo, u32 hi);   the runtime calls it after a module's fini: clears the callback when it points into [lo, hi)
+ *   The trig callback is set with dk_dsp_link_set_trig_tick: `void cb(u32 trig, u32 release)` (NULL: off), called from dl_tick in the block interrupt only when
+ *       the trig mask or the release mask of the frame is nonzero (bit t: track t note-on / note-off in this block). The two masks are halfwords of the frame `src`
+ *       at the byte offsets of the device file ([digikit] link_trig_off, link_release_off; dl_trig_cfg of src/cf/<dev>/device.s); a device without them (offset 0)
+ *       answers DK_E_MISSING and never calls back. Off costs one pointer test per block; on, one more test of the two halfwords.
+ *   void dl_tick_cb_drop(u32 lo, u32 hi);   the runtime calls it after a module's fini: clears each of the two callbacks when it points into [lo, hi)
  *   void dl_stats_hook(u32 (*cb)(u32 tag, u32 a, u32 b));   the runtime's feed of the DSP stats pages (P8d): dl_tick calls it for every reply whose
  *       acknowledgement slot holds a page of the stats window (tag magic DL_STATS_MAGIC, src/dsp/dsp-link.inc). Set by the runtime while the counters run and cleared when they stop or their owner is gone (with stats off the slot holds stock data); off costs one pointer test per block.
  * dst_l2 is a byte address in window 0 of the DSP: the reserved area (_dl_area; DL_AREA_BYTES - DL_SLOT_WORDS * 4 long) or the slot block of the hook stubs (DL_SLOT_WORDS words directly
@@ -106,6 +110,12 @@ DlLink dl_link __attribute__((aligned(16)));
 /* The per-block callback of a probe module (dk_dsp_link_set_tick); 0 = none. */
 static void (*volatile dl_tick_cb)(const volatile u16 *rec);
 
+/* The trig callback (dk_dsp_link_set_trig_tick); 0 = none. */
+static void (*volatile dl_trig_cb)(u32 trig, u32 release);
+
+/* Byte offsets in the block frame of the trig mask and the release mask (src/cf/<dev>/device.s from the device file); 0 = the device has none. */
+extern const u32 dl_trig_cfg[2];
+
 /* The runtime's feed of the stats pages (dl_stats_hook); 0 = none. */
 static u32 (*volatile dl_stats_cb)(u32 tag, u32 a, u32 b);
 
@@ -119,6 +129,9 @@ void dl_tick_cb_drop(u32 lo, u32 hi)
     u32 a = (u32)dl_tick_cb;
     if (a >= lo && a < hi)
         dl_tick_cb = 0;
+    a = (u32)dl_trig_cb;
+    if (a >= lo && a < hi)
+        dl_trig_cb = 0;
 }
 
 extern char _dl_area[]; /* the DSP object's reserved area (a DSP address) */
@@ -276,9 +289,15 @@ void dl_tick(int len, const u16 *src, int reclen, const volatile u16 *rec)
     u32 st = l->state;
     u32 tx, e0, total, words;
     void (*cb)(const volatile u16 *) = dl_tick_cb;
-    (void)src;
+    void (*tcb)(u32, u32) = dl_trig_cb;
     if (cb)
         cb(rec);
+    if (tcb && src) {
+        u32 trig = *(const volatile u16 *)((const u8 *)src + dl_trig_cfg[0]);
+        u32 release = *(const volatile u16 *)((const u8 *)src + dl_trig_cfg[1]);
+        if (trig | release)
+            tcb(trig, release);
+    }
     {
         u32 (*scb)(u32, u32, u32) = dl_stats_cb;
         if (scb && rec && rec[DL_ACK_OFF / 2u] == DL_STATS_MAGIC) {
@@ -384,5 +403,14 @@ int32_t dk_dsp_link_set_tick(dk_dsp_link *dl, uint8_t *cb)
 {
     (void)dl;
     dl_tick_cb = (void (*)(const volatile u16 *))cb;
+    return 0;
+}
+
+int32_t dk_dsp_link_set_trig_tick(dk_dsp_link *dl, uint8_t *cb)
+{
+    (void)dl;
+    if (dl_trig_cfg[0] == 0u || dl_trig_cfg[1] == 0u)
+        return -73; /* DK_E_MISSING: this device's frame has no known mask offsets */
+    dl_trig_cb = (void (*)(u32, u32))cb;
     return 0;
 }

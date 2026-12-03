@@ -53,6 +53,7 @@ mod health;
 mod mailbox;
 mod platform;
 mod stock_kit;
+mod midi_out;
 pub mod level;
 pub mod stage1;
 mod safe_mode;

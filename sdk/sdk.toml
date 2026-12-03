@@ -10,7 +10,7 @@ service_registration = "0.12.1" # minimum runtime for callback ordering and serv
 resident_query = "0.12.2" # minimum runtime for the optional resident query facet
 workbench_typed = "0.13.4" # minimum runtime for a version 2 Workbench settings descriptor (integer, boolean and choice settings)
 workbench_queries = "0.13.5" # minimum runtime for a module that declares Workbench queries (dk_workbench_register_queries and the MODULE_UI call verb)
-version = "0.13.6"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
+version = "0.13.7"  # 0.x (stable is 1.0.0): a MINOR may break (an import changed or removed, the module file format, the store format, the SysEx protocol); a PATCH only adds
 # The one-version rule (docs/plans/sdk.md section 5.1): every `[[import]]` has `since`, the runtime version that added it (a string "0.7.0"; S3 is breaking, so every import has 0.7.0).
 # `patchkit pack` writes the newest `since` among the imports a module links into the `.dkm` header (word 0x30, the runtime version the module needs; bit 31 is the trace flag,
 # 0 when the module links no service import). The runtime loads a module only when that version has the runtime's MAJOR and MINOR and a PATCH at most the runtime's; otherwise
@@ -1530,6 +1530,24 @@ since = "0.7.0"
 context = "any"
 sig = "u32 (u32 clear, u32 set)"
 doc = "The run-time switches of the speed levers: one RAM word, both bits set at boot, never saved. Clears the bits of `clear`, then sets the bits of `set` (other bits are ignored; both 0 only reads) and returns the new word. Bit 0: hash once (the store's received bytes are not hashed, the card read-back is the only hash); bit 2: the read-back hash overlaps the next card read. The other two switches of the usb-fast STATUS 'S' mask live in their adapters (bit 1 `dk_usb_bulk_ring`, bit 3 `dk_sdhc_large_ctl`), not in this word. See <dk/platform/debug.h>."
+
+[[import]]
+name = "dk_dsp_link_set_trig_tick"
+service = "dsp_link"
+since = "0.13.7"
+context = "ui"
+sig = "i32 (dk_dsp_link *dl, u8 *cb)"
+doc = "Set the one trig callback of core/dsp-link (0: off): `void cb(u32 trig, u32 release)`, called in the block interrupt, 1500 times a second at most, only in a block where the sequencer started or released a voice: bit t of `trig` is a note-on of track t in this block, bit t of `release` a note-off (the masks of the frame the firmware sends to the DSP; they include live trig keys). The callback must be short, call no import and allocate nothing: queue the event and send the MIDI message from the UI task (`dk_midi_send`). The runtime clears it after the module's fini. Returns 0, DK_E_MISSING without core/dsp-link, or DK_E_MISSING when the device's file gives no mask offsets (`[digikit] link_trig_off`; a device file gives them only where they were measured): the callback never runs then. See <dk/platform/dsp_link.h>."
+requires = "core/dsp-link"
+absent = "missing"
+
+[[import]]
+name = "dk_midi_send"
+service = "runtime"
+since = "0.13.7"
+context = "ui"
+sig = "i32 (const u8 *msg, u32 len)"
+doc = "Send one channel voice message (`len` 1 to 3 bytes, the first a status byte 0x80 to 0xEF) to the device's configured MIDI output: the port the firmware's own note, CC and NRPN senders use, which the MIDI settings (OUTPUT TO) resolve to USB, DIN or both. UI task only: the firmware's sender takes a mutex and waits for room in the TX ring. Returns 0, or DK_E_CONTRACT for a null `msg`, a length outside 1..3 or another kind of message (SysEx, system and realtime bytes are refused). See <dk/platform/midi.h>."
 
 [log]
 f_error = 1        # flags bit 0: error (kept even when debug is off)

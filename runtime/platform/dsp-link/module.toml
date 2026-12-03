@@ -27,6 +27,12 @@ uses = ["DL_AREA_BYTES", "DL_AREA_WORDS", "DL_TAIL_OFF", "DL_TAIL_WORDS"]
 kind = "c-shared"
 path = "build/gen/dl-limits.h"
 
+# The byte offsets of the trig and release masks in the block frame, a ColdFire gas include for the device objects (src/cf/<dev>/device.s).
+[[gen]]
+kind = "gas"
+path = "build/gen/link-{dev}.inc"
+uses = ["DL_TRIG_OFF", "DL_RELEASE_OFF"]
+
 # ColdFire: the hook on the frame sender and the sender's state (both devices; the anchors differ per device).
 [[object]]
 path = "build/dsp-link-cf.dko.json"
@@ -37,6 +43,19 @@ place = "cf.expansion"
 dl_stock_send = "cf.link.fn.frame"
 dl_tx_lit = "cf.link.site.tx_queue_lit"
 dl_rec_lit = "cf.link.site.reply_copy_lit"
+
+# The per-device facts of the ColdFire part: dl_trig_cfg (trig mask offset, release mask offset; 0: none).
+[[object]]
+path = "build/device-dt2.dko.json"
+sources = ["src/cf/dt2/device.s"]
+place = "cf.expansion"
+devices = ["dt2"]
+
+[[object]]
+path = "build/device-dn2.dko.json"
+sources = ["src/cf/dn2/device.s"]
+place = "cf.expansion"
+devices = ["dn2"]
 
 [[object]]
 path = "build/dsp-link-dt2.dko.json"

@@ -191,6 +191,11 @@ sample_path_max = 254
 dsp_area_bytes = 524288
 dsp_tail_off = 0x804
 dsp_tail_words = 174
+# Where the block frame (the data `core/dsp-link`'s tick receives as `src`) carries the sequencer's voice triggers, as byte offsets: a halfword
+# whose bit t is set for a note-on of track t in this block (trig), and one for a note-off (release). Measured in the coupled emulator on 1.17
+# (docs/findings/160-dt2-midi-out-of-pattern-notes.md). Absent (the Digitone II: not measured): `dk_dsp_link_set_trig_tick` returns DK_E_MISSING.
+link_trig_off = 0x22
+link_release_off = 0x24
 # RAM that neither the firmware nor the boot code touches (findings 01 "Expansion region": the first 4 KiB above cf.expansion), where the
 # runtime keeps its crash record and a probe word. Whether a soft reset leaves RAM alone on the real device is open **[O]**; the emulator
 # models that it does for this range (docs/findings/46-digikit-debug.md).
